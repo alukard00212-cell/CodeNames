@@ -13,6 +13,7 @@ from pathlib import Path
 DEFAULTS = {
     "language": "en",
     "player_name": "",
+    "font_scale": 1.0,
 }
 
 NAME_MAX_LENGTH = 24
@@ -81,6 +82,14 @@ class Settings:
     @property
     def language(self):
         return str(self.data.get("language") or DEFAULTS["language"])
+
+    @property
+    def font_scale(self):
+        try:
+            return float(self.data.get("font_scale") or DEFAULTS["font_scale"])
+
+        except (TypeError, ValueError):
+            return DEFAULTS["font_scale"]
 
 
 def settings_for_app(app):

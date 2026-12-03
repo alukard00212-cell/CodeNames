@@ -286,99 +286,116 @@ class GameTCPServer(socketserver.ThreadingTCPServer):
 
         return team in TEAMS
 
-    def _spymaster_taken(self, team, exclude_key=None, exclude_host=False):
+    def _slot_team(self, team, role):
+        """Normalise the team a slot belongs to (shared spymaster in mode 1)."""
+
+        if role == "spymaster" and self.spymaster_mode == 1:
+            return SHARED_TEAM
+
+        return team
+
+    def _slot_owner(self, team, role, exclude_key=None, exclude_host=False):
         """
-        Return True when another player already spies for `team`.
+        Return the display name of the player occupying this exact
+        team+role slot, or None when the slot is free.
         The caller must hold players_lock.
         """
 
-        if self.spymaster_mode == 1:
-            # One shared spymaster for the whole lobby.
+        if team is None or role not in ROLES:
+            return None
 
-            if not exclude_host and self.host_role == "spymaster":
-                return True
+        slot_team = self._slot_team(team, role)
 
-            for player_key in self.players:
+        if not exclude_host and self.host_role == role:
+            if self._slot_team(self.host_team, self.host_role) == slot_team:
+                return self.host_name
 
-                if player_key == exclude_key:
-                    continue
-
-                if self.player_roles.get(player_key) == "spymaster":
-                    return True
-
-            return False
-
-        if (
-            not exclude_host
-            and self.host_role == "spymaster"
-            and self.host_team == team
-        ):
-            return True
-
-        for player_key, player_team in self.player_teams.items():
+        for player_key in self.players:
 
             if player_key == exclude_key:
                 continue
 
-            if player_team != team:
+            if self.player_roles.get(player_key) != role:
                 continue
 
-            if self.player_roles.get(player_key) == "spymaster":
-                return True
+            if (
+                self._slot_team(self.player_teams.get(player_key), role)
+                == slot_team
+            ):
+                return self.players.get(player_key)
 
-        return False
+        return None
 
     def set_player_assignment(self, player_key, team, role):
         """
         Atomically assign a client to a team and a role.
-        A spymaster slot is unique (per team, or shared in mode 1).
+
+        Every team+role slot is unique, operatives included. Returns a
+        dict so the host can tell the client who already owns the slot.
         """
 
         with self.players_lock:
 
             if player_key not in self.players:
-                return False
+                return {
+                    "ok": False,
+                    "reason": "unknown_player",
+                    "owner": None,
+                }
 
-            if not self._apply_assignment_for_client(
-                player_key, team, role
-            ):
-                return False
+            if not self._valid_assignment(team, role):
+                return {
+                    "ok": False,
+                    "reason": "invalid_role",
+                    "owner": None,
+                }
+
+            owner = self._slot_owner(
+                team, role, exclude_key=player_key
+            )
+
+            if owner is not None:
+                return {
+                    "ok": False,
+                    "reason": "role_taken",
+                    "owner": owner,
+                }
 
             self.player_teams[player_key] = team
             self.player_roles[player_key] = role
 
-        return True
-
-    def _apply_assignment_for_client(self, player_key, team, role):
-        if not self._valid_assignment(team, role):
-            return False
-
-        if role != "spymaster":
-            return True
-
-        return not self._spymaster_taken(
-            team, exclude_key=player_key
-        )
+        return {"ok": True, "reason": "", "owner": None}
 
     def set_host_assignment(self, team, role):
         """
         Assign the host's own team and role (None clears the slot).
+        Returns the same dict shape as `set_player_assignment`.
         """
 
         with self.players_lock:
 
             if not self._valid_assignment(team, role):
-                return False
+                return {
+                    "ok": False,
+                    "reason": "invalid_role",
+                    "owner": None,
+                }
 
-            if role == "spymaster" and self._spymaster_taken(
-                team, exclude_host=True
-            ):
-                return False
+            owner = self._slot_owner(
+                team, role, exclude_host=True
+            )
+
+            if owner is not None:
+                return {
+                    "ok": False,
+                    "reason": "role_taken",
+                    "owner": owner,
+                }
 
             self.host_team = team
             self.host_role = role
 
-        return True
+        return {"ok": True, "reason": "", "owner": None}
 
     def set_spymaster_mode(self, mode):
         """Switch modes and clear every spymaster assignment."""
@@ -1080,6 +1097,7 @@ def _parse_discovery_reply(data, address):
         "players": max(1, players),
         "max": int(info.get("max") or 8),
         "source": address[0],
+        "language": str(info.get("language") or "en").strip() or "en",
     }
 
 

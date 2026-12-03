@@ -12,7 +12,6 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
@@ -45,6 +44,7 @@ from theme import (
     BORDER,
     BORDER_SOFT,
     DIM,
+    FONT_SCALES,
     MUTED,
     RADIUS,
     RADIUS_SM,
@@ -60,17 +60,23 @@ from theme import (
     layout_mode,
     mix,
     safe_markup,
+    set_font_scale,
 )
 
 from ui_widgets import (
     BoardCard,
+    CircleIconButton,
+    DropdownSelect,
+    FlagBadge,
     FlatButton,
     FlatInput,
+    GearButton,
     KeyCard,
     LogoMark,
     Panel,
     Scrim,
     ScoreChip,
+    ScaledLabel as Label,
     ScreenRoot,
     ScrollLabel,
     TurnBar,
@@ -111,6 +117,7 @@ class CodenamesApp(App):
         self.settings = settings_for_app(self)
         i18n.load(self.settings.language)
         i18n.install_fonts()
+        set_font_scale(self.settings.font_scale)
 
         self.player_name = self.settings.player_name
         self.word_library, self.word_error = self._make_word_library()
@@ -304,7 +311,7 @@ class CodenamesApp(App):
         if name == "menu":
             self.confirm_exit()
 
-        elif name in ("play", "join", "how_to_play"):
+        elif name in ("play", "join", "how_to_play", "settings"):
             self.return_to_menu(None)
 
         elif name == "host":
@@ -435,6 +442,11 @@ class CodenamesApp(App):
             except Exception:
                 count = 0
 
+        # An empty lobby has nothing to confirm; close it immediately.
+        if count <= 0:
+            self.return_to_menu(None)
+            return
+
         self._confirm(
             i18n.t("CLOSE THE LOBBY?"),
             i18n.t(
@@ -563,38 +575,6 @@ class CodenamesApp(App):
 
         self._open_overlay(panel)
         field.focus = True
-
-    def show_language_dialog(self, instance=None):
-        current = i18n.code()
-        target = next(
-            (
-                entry
-                for entry in i18n.available_languages()
-                if entry["code"] != current
-            ),
-            None,
-        )
-
-        if target is None:
-            return
-
-        self._confirm(
-            i18n.t("CHANGE LANGUAGE?"),
-            i18n.t(
-                "Switch the game to {language}?",
-                language=target["native_name"],
-            ),
-            i18n.t("CHANGE"),
-            lambda: self.set_language(target["code"]),
-        )
-
-    def set_language(self, code):
-        self.settings.set("language", code)
-        i18n.load(code)
-        i18n.install_fonts()
-        self.word_library, self.word_error = self._make_word_library()
-
-        self.show_screen(self.create_menu, "menu")
 
     def _host_spymaster_builder(self):
         lobby = (
@@ -1382,31 +1362,217 @@ class CodenamesApp(App):
         name_button.bind(on_press=self.show_name_dialog)
         name_holder.add_widget(name_button)
 
-        # Language button (bottom-right) ---------------------------
+        # Settings button (bottom-right) ---------------------------
 
-        language_holder = AnchorLayout(
+        settings_holder = AnchorLayout(
             anchor_x="right",
             anchor_y="bottom",
             size_hint=(None, None),
-            size=(dp(150), dp(42)),
+            size=(dp(52), dp(52)),
             pos_hint={"right": 1, "y": 0},
         )
 
-        language_button = FlatButton(
-            text=i18n.native_name(),
-            variant="ghost",
-            font_size=dp(12),
-            size_hint=(1, 1),
-        )
-        language_button.bind(on_press=self.show_language_dialog)
-        language_holder.add_widget(language_button)
+        settings_button = GearButton()
+        settings_button.bind(on_press=self.show_settings_screen)
+        settings_holder.add_widget(settings_button)
 
         layer.add_widget(name_holder)
-        layer.add_widget(language_holder)
+        layer.add_widget(settings_holder)
 
         root.add_widget(layer)
 
         return root
+
+    # -----------------------------------------------------------------
+    # SETTINGS SCREEN
+    # -----------------------------------------------------------------
+
+    def show_settings_screen(self, instance=None):
+        self.show_screen(self.create_settings_screen, "settings")
+
+    def create_settings_screen(self):
+
+        compact = self._is_compact()
+
+        root = ScreenRoot()
+
+        header = BoxLayout(
+            orientation="horizontal",
+            size_hint=(1, None),
+            height=dp(46) if compact else dp(58),
+            spacing=dp(8),
+        )
+
+        titles = BoxLayout(orientation="vertical", spacing=0)
+        titles.add_widget(
+            self._label(
+                "PREFERENCES",
+                dp(10) if compact else dp(11),
+                ACCENT,
+                bold=True,
+                height=dp(14) if compact else dp(16),
+            )
+        )
+        titles.add_widget(
+            self._label(
+                "SETTINGS",
+                dp(20) if compact else dp(26),
+                TEXT,
+                bold=True,
+                height=dp(28) if compact else dp(34),
+            )
+        )
+
+        back_button = FlatButton(
+            text="BACK",
+            variant="ghost",
+            font_size=dp(11) if compact else dp(12),
+            size_hint=(None, 1),
+            width=dp(82) if compact else dp(150),
+        )
+        back_button.bind(on_press=self.return_to_menu)
+
+        header.add_widget(titles)
+        header.add_widget(back_button)
+        root.add_widget(header)
+
+        card = BoxLayout(
+            orientation="vertical",
+            size_hint=(None, None),
+            width=self._clamp_width(dp(430)),
+            height=dp(316) if compact else dp(362),
+            spacing=dp(12) if compact else dp(16),
+        )
+
+        # -- language --------------------------------------------------
+
+        card.add_widget(
+            self._label(
+                "LANGUAGE",
+                dp(10) if compact else dp(11),
+                MUTED,
+                bold=True,
+                height=dp(16),
+            )
+        )
+
+        language_row = BoxLayout(
+            orientation="horizontal",
+            size_hint=(1, None),
+            height=dp(72) if compact else dp(80),
+            spacing=dp(10),
+        )
+
+        current_code = i18n.code()
+
+        for entry in i18n.available_languages():
+            wrapper = BoxLayout(
+                orientation="vertical",
+                size_hint=(1, 1),
+                spacing=dp(4),
+            )
+
+            button = CircleIconButton(entry["code"])
+            button.size_hint = (None, None)
+
+            if entry["code"] == current_code:
+                button.variant = "primary"
+                button._sync_button()
+
+            button.bind(
+                on_press=lambda instance, code=entry["code"]: (
+                    self.change_setting_language(code)
+                )
+            )
+
+            button_holder = AnchorLayout(
+                anchor_x="center",
+                anchor_y="center",
+                size_hint=(1, 1),
+            )
+            button_holder.add_widget(button)
+
+            wrapper.add_widget(button_holder)
+            wrapper.add_widget(
+                self._label(
+                    entry["native_name"],
+                    dp(9) if compact else dp(10),
+                    TEXT if entry["code"] == current_code else MUTED,
+                    halign="center",
+                    height=dp(16),
+                )
+            )
+
+            language_row.add_widget(wrapper)
+
+        card.add_widget(language_row)
+
+        # -- font size -------------------------------------------------
+
+        card.add_widget(
+            self._label(
+                "FONT SIZE",
+                dp(10) if compact else dp(11),
+                MUTED,
+                bold=True,
+                height=dp(16),
+            )
+        )
+
+        font_options = [
+            (str(scale), i18n.t(label))
+            for label, scale in FONT_SCALES
+        ]
+
+        current_scale = str(self.settings.font_scale)
+
+        font_select = DropdownSelect(
+            options=font_options,
+            value=str(current_scale),
+            on_select=self.change_setting_font,
+            font_size=dp(13) if compact else dp(14),
+            size_hint=(1, None),
+            height=dp(46) if compact else dp(50),
+        )
+
+        card.add_widget(font_select)
+
+        card.add_widget(
+            self._label(
+                "Persian words are always shown right-to-left.",
+                dp(9) if compact else dp(10),
+                MUTED,
+                halign="center",
+                height=dp(30),
+            )
+        )
+
+        card.add_widget(Widget(size_hint_y=1))
+
+        root.add_widget(self._centered_scroll(card))
+
+        return root
+
+    def change_setting_language(self, code):
+        self.settings.set("language", code)
+        i18n.load(code)
+        i18n.install_fonts()
+        self.word_library, self.word_error = self._make_word_library()
+
+        self.show_screen(self.create_settings_screen, "settings")
+
+    def change_setting_font(self, value):
+        try:
+            scale = float(value)
+
+        except (TypeError, ValueError):
+            scale = 1.0
+
+        scale = set_font_scale(scale)
+        self.settings.set("font_scale", scale)
+
+        # Rebuild so every label picks up the new size immediately.
+        self.show_screen(self.create_settings_screen, "settings")
 
     # SHOW PLAY SCREEN
     def show_play_screen(self, instance):
@@ -1609,6 +1775,7 @@ class CodenamesApp(App):
             "kind": self.host_network_kind,
             "players": players,
             "host_name": self.player_name,
+            "language": i18n.code(),
         }
 
     def _start_discovery(self):
@@ -1877,11 +2044,11 @@ class CodenamesApp(App):
 
         self.host_role_hint = self._label(
             (
-                "One shared spymaster sees the key for both teams; "
-                "everyone else is an operative."
+                "One shared spymaster sees the key; each team has one "
+                "operative. 3 players fill every slot."
                 if self.spymaster_mode == 1
-                else "Each team has one spymaster (sees the key) and "
-                "any number of operatives (pick cards)."
+                else "Each team has one spymaster (sees the key) and one "
+                "operative (picks cards). 4 players fill every slot."
             ),
             dp(9) if compact else dp(10),
             MUTED,
@@ -2126,17 +2293,23 @@ class CodenamesApp(App):
         server = self.network_server.server
 
         if team is None or role is None:
-            success = server.set_host_assignment(None, None)
+            result = server.set_host_assignment(None, None)
         else:
-            success = server.set_host_assignment(team, role)
+            result = server.set_host_assignment(team, role)
 
-        if not success:
+        if not result.get("ok"):
 
-            self.host_status_label.text = (
-                i18n.t("That role is already taken.")
-                if role == "spymaster"
-                else i18n.t("No role selected.")
-            )
+            owner = result.get("owner")
+
+            if owner:
+                self.host_status_label.text = i18n.t(
+                    "This role is already selected by '{name}'.",
+                    name=safe_markup(owner),
+                )
+            else:
+                self.host_status_label.text = i18n.t(
+                    "That role is already taken."
+                )
 
             return False
 
@@ -2251,7 +2424,7 @@ class CodenamesApp(App):
                 requested_team = message.get("team")
                 requested_role = message.get("role")
 
-                success = (
+                result = (
                     self.network_server.server.set_player_assignment(
                         player_key,
                         requested_team,
@@ -2259,7 +2432,7 @@ class CodenamesApp(App):
                     )
                 )
 
-                if success:
+                if result.get("ok"):
 
                     if requested_team and requested_role:
                         team_text = (
@@ -2288,18 +2461,22 @@ class CodenamesApp(App):
 
                 else:
 
+                    reason = result.get("reason") or "invalid_role"
+                    owner = result.get("owner")
+
+                    rejection = {
+                        "type": "selection_rejected",
+                        "reason": reason,
+                        "name": player_name,
+                        "player_key": player_key,
+                    }
+
+                    if owner:
+                        rejection["owner"] = owner
+
                     self.network_server.send_to_player(
                         player_key,
-                        {
-                            "type": "selection_rejected",
-                            "reason": (
-                                "role_taken"
-                                if requested_role == "spymaster"
-                                else "invalid_role"
-                            ),
-                            "name": player_name,
-                            "player_key": player_key,
-                        }
+                        rejection,
                     )
 
         if lobby_changed:
@@ -2856,7 +3033,13 @@ class CodenamesApp(App):
             )
         )
 
+        flag = FlagBadge(host.get("language") or "en")
+        flag.size_hint = (None, None)
+        flag.width = dp(26) if compact else dp(30)
+        flag.height = dp(18) if compact else dp(21)
+
         row.add_widget(labels)
+        row.add_widget(flag)
         row.add_widget(join_button)
 
         return row
@@ -3619,6 +3802,14 @@ class CodenamesApp(App):
             return i18n.t("That card cannot be selected.")
 
         if reason == "role_taken":
+            owner = event.get("owner")
+
+            if owner:
+                return i18n.t(
+                    "This role is already selected by '{name}'.",
+                    name=safe_markup(owner),
+                )
+
             return i18n.t("That role is already taken.")
 
         if reason == "invalid_role":
@@ -3788,6 +3979,17 @@ class CodenamesApp(App):
                     continue
 
                 self.client_selection_pending = False
+
+                reason = str(event.get("reason") or "")
+
+                if reason in ("role_taken", "invalid_role"):
+
+                    if hasattr(self, "team_buttons"):
+                        self._refresh_role_buttons(
+                            self.team_buttons,
+                            self.client_team,
+                            self.client_role,
+                        )
 
                 self.update_client_controls()
 
@@ -4762,11 +4964,11 @@ class CodenamesApp(App):
 
         self.team_selection_hint = self._label(
             (
-                "One shared spymaster sees the key for both teams; "
-                "everyone else is an operative."
+                "One shared spymaster sees the key; each team has one "
+                "operative. 3 players fill every slot."
                 if self.spymaster_mode == 1
-                else "Each team has one spymaster (sees the key) and "
-                "any number of operatives (pick cards)."
+                else "Each team has one spymaster (sees the key) and one "
+                "operative (picks cards). 4 players fill every slot."
             ),
             dp(11) if compact else dp(12),
             MUTED,
@@ -5241,7 +5443,7 @@ class CodenamesApp(App):
                 "OPERATIVE — does not see the key and selects the cards."
             ),
             i18n.t(
-                "Each team has one spymaster and at least one operative."
+                "Each team has one spymaster and one operative."
             ),
             i18n.t(
                 "With one shared spymaster, the same player gives clues "

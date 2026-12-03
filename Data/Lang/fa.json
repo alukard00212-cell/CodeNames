@@ -144,7 +144,6 @@
     "Action rejected.": "درخواست رد شد.",
     "Invite the other players, then start when everyone has a role.": "بازیکنان دیگر را دعوت کنید و وقتی همه نقش داشتند بازی را شروع کنید.",
     "Cannot use 1 spymaster with 4 or more players in the lobby.": "با ۴ بازیکن یا بیشتر نمی‌توان از ۱ جاسوس‌ارشد استفاده کرد.",
-    "[b][color=#2DD4BF]OBJECTIVE[/color][/b]\nTwo teams race to find all of their words first.\n\n[b][color=#2DD4BF]THE BOARD[/color][/b]\nThe board holds 25 random words. Each word secretly belongs to one of four categories:\n[color=#E14B4B]● RED[/color] — a Red Team word\n[color=#4C8DF6]● BLUE[/color] — a Blue Team word\n[color=#8B96A8]● NEUTRAL[/color] — belongs to neither team\n[color=#C05A5A]● ASSASSIN[/color] — picking it loses the game\n\n[b][color=#2DD4BF]ROLES[/color][/b]\n[b]SPYMASTER[/b] — sees the secret key and gives clues verbally. Spymasters cannot select cards.\n[b]OPERATIVE[/b] — does not see the key and selects the cards.\nIn the lobby you can play with one spymaster per team, or one shared spymaster for both teams.\n\n[b][color=#2DD4BF]TAKING A TURN[/color][/b]\nThe current team guesses a card by tapping it.\nRevealing your own word keeps the turn going.\nRevealing a neutral or enemy word passes the turn.\n\n[b][color=#2DD4BF]THE ASSASSIN[/color][/b]\nIf a team chooses the Assassin, that team immediately loses.\n\n[b][color=#2DD4BF]WINNING[/color][/b]\nA team wins by revealing all of its own cards first.": "[b][color=#2DD4BF]هدف بازی[/color][/b]\nدو تیم مسابقه می‌دهند تا اول همه کلمات خودشان را پیدا کنند.\n\n[b][color=#2DD4BF]صفحه بازی[/color][/b]\nصفحه ۲۵ کلمه تصادفی دارد. هر کلمه به‌طور پنهانی به یکی از چهار دسته تعلق دارد:\n[color=#E14B4B]● قرمز[/color] — کلمه تیم قرمز\n[color=#4C8DF6]● آبی[/color] — کلمه تیم آبی\n[color=#8B96A8]● بی‌طرف[/color] — متعلق به هیچ تیمی نیست\n[color=#C05A5A]● آدم‌کش[/color] — انتخابش بازی را می‌بازاند\n\n[b][color=#2DD4BF]نقش‌ها[/color][/b]\n[b]اسپایمستر[/b] — کلید را می‌بیند و سرنخ را شفاهی می‌گوید. اسپایمسترها نمی‌توانند کارت انتخاب کنند.\n[b]مأمور[/b] — کلید را نمی‌بیند و کارت‌ها را انتخاب می‌کند.\nدر لابی می‌توانید برای هر تیم یک اسپایمستر داشته باشید یا یک اسپایمستر مشترک برای هر دو تیم.\n\n[b][color=#2DD4BF]نوبت بازی[/color][/b]\nتیم نوبت‌دار با لمس کارت حدس می‌زند.\nباز کردن کلمه خودی نوبت را ادامه می‌دهد.\nباز کردن کلمه بی‌طرف یا حریف نوبت را رد می‌کند.\n\n[b][color=#2DD4BF]آدم‌کش[/color][/b]\nاگر تیمی آدم‌کش را انتخاب کند، همان لحظه می‌بازد.\n\n[b][color=#2DD4BF]برنده شدن[/color][/b]\nتیمی برنده است که اول همه کارت‌های خودش را باز کند.",
     "JOIN THE MATCH": "پیوستن به بازی",
     "Minimum players": "حداقل بازیکن",
     "Minimum 4 players — host + 3 guests.": "حداقل ۴ بازیکن — میزبان + ۳ مهمان.",
@@ -185,7 +184,18 @@
     "Revealing your own word keeps the turn going.": "برگرداندن کلمه تیم خودتان باعث ادامه نوبت می‌شود.",
     "Revealing a neutral or enemy word passes the turn.": "برگرداندن کلمه خنثی یا حریف نوبت را منتقل می‌کند.",
     "If a team chooses the Assassin, that team immediately loses.": "اگر تیمی آدمکش را انتخاب کند، بلافاصله می‌بازد.",
-    "A team wins by revealing all of its own cards first.": "تیمی که زودتر همه کارت‌های خود را برگرداند، برنده می‌شود."
+    "A team wins by revealing all of its own cards first.": "تیمی که زودتر همه کارت‌های خود را برگرداند، برنده می‌شود.",
+    "This role is already selected by '{name}'.": "این نقش قبلاً توسط «{name}» انتخاب شده است.",
+    "PREFERENCES": "ترجیحات",
+    "SETTINGS": "تنظیمات",
+    "FONT SIZE": "اندازه قلم",
+    "Small": "کوچک",
+    "Normal": "معمولی",
+    "Large": "بزرگ",
+    "Extra Large": "خیلی بزرگ",
+    "One shared spymaster sees the key; each team has one operative. 3 players fill every slot.": "یک اسپایمستر مشترک کلید را می‌بیند؛ هر تیم یک مأمور دارد. ۳ بازیکن همه جایگاه‌ها را پر می‌کنند.",
+    "Each team has one spymaster (sees the key) and one operative (picks cards). 4 players fill every slot.": "هر تیم یک اسپایمستر (کلید را می‌بیند) و یک مأمور (کارت انتخاب می‌کند) دارد. ۴ بازیکن همه جایگاه‌ها را پر می‌کنند.",
+    "Each team has one spymaster and one operative.": "هر تیم یک اسپایمستر و یک مأمور دارد."
   },
   "words": [
     "سیب",

@@ -8,7 +8,7 @@ package.domain = com.alukard
 
 source.dir = .
 # Python sources, language packs and bundled fonts.
-source.include_exts = py,json,ttf,txt
+source.include_exts = py,json,ttf,txt,png
 source.exclude_dirs = .venv, kivy_venv, __pycache__, bin, .buildozer, .git, .github, shots
 
 version = 1.0

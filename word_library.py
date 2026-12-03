@@ -3,8 +3,7 @@ import random
 import i18n
 
 
-# The word lists live next to the language packs in `Data/Lang/<code>.json`
-# (older builds used `Data/Words`; i18n still reads those as a fallback).
+# The word lists live next to the language packs in `Data/Lang/<code>.json`.
 # Android file systems are case-sensitive, so the lookup lives in i18n.py
 # where every known spelling is tried.
 class WordLibrary:

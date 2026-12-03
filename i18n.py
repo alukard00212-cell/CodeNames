@@ -16,6 +16,7 @@ translation simply falls back to the English text instead of crashing.
 """
 
 import json
+import threading
 from pathlib import Path
 
 from kivy.core.text import LabelBase
@@ -28,13 +29,6 @@ LANG_DIR_CANDIDATES = (
     BASE_DIR / "Data" / "lang",
     BASE_DIR / "data" / "Lang",
     BASE_DIR / "data" / "lang",
-)
-
-WORD_DIR_CANDIDATES = (
-    BASE_DIR / "Data" / "Words",
-    BASE_DIR / "Data" / "words",
-    BASE_DIR / "data" / "Words",
-    BASE_DIR / "data" / "words",
 )
 
 FONT_DIR_CANDIDATES = (
@@ -236,7 +230,7 @@ def path():
 
 
 def words():
-    return [shape(word) for word in _state["words"]]
+    return list(_state["words"])
 
 
 def _has_rtl_text(value):
@@ -263,13 +257,34 @@ def _is_shaped(value):
     )
 
 
-def shape(text):
-    """Return text in visual order for right-to-left languages.
+# Shaping is not idempotent for every string: Arabic glyphs that never
+# join (for example a word made only of ا/د/ر/ز/و) do not produce any
+# presentation-form codepoints, so a codepoint check cannot tell that
+# the text was already reordered. Cache the inputs and outputs instead
+# so a word can never be reversed twice, no matter how many display
+# layers touch it.
+_SHAPE_LOCK = threading.Lock()
+_SHAPE_CACHE = {}
+_SHAPED_OUTPUTS = set()
+_SHAPE_CACHE_LIMIT = 2048
 
-    Arabic-script letters need contextual shaping and bidirectional
-    reordering to display correctly. If the optional dependencies are
-    not installed, or the text does not contain Arabic-script
-    characters, the original text is returned unchanged.
+
+def _remember_shape(source, result):
+    if len(_SHAPE_CACHE) >= _SHAPE_CACHE_LIMIT:
+        _SHAPE_CACHE.clear()
+        _SHAPED_OUTPUTS.clear()
+
+    _SHAPE_CACHE[source] = result
+    _SHAPED_OUTPUTS.add(result)
+
+
+def shape(text):
+    """Return Arabic-script text in visual order for right-to-left display.
+
+    Arabic-script letters need contextual shaping plus bidirectional
+    reordering. The function is idempotent: once a string has been
+    shaped, shaping it again returns the same string. Text without
+    Arabic-script characters is returned unchanged.
     """
 
     if text is None:
@@ -277,8 +292,17 @@ def shape(text):
 
     value = str(text)
 
-    if not value or not _has_rtl_text(value) or _is_shaped(value):
+    if not value or not _has_rtl_text(value):
         return value
+
+    with _SHAPE_LOCK:
+        cached = _SHAPE_CACHE.get(value)
+
+        if cached is not None:
+            return cached
+
+        if value in _SHAPED_OUTPUTS or _is_shaped(value):
+            return value
 
     try:
         import arabic_reshaper
@@ -289,10 +313,15 @@ def shape(text):
 
     try:
         reshaped = arabic_reshaper.reshape(value)
-        return get_display(reshaped)
+        result = get_display(reshaped)
 
     except Exception:
         return value
+
+    with _SHAPE_LOCK:
+        _remember_shape(value, result)
+
+    return result
 
 
 _MARKUP_MARKERS = (
@@ -342,61 +371,23 @@ def t(text, **kwargs):
     return shape(template)
 
 
-def _word_file_words(code_name):
-    for folder in WORD_DIR_CANDIDATES:
-        path = folder / f"{code_name}.json"
-
-        if not path.exists():
-            continue
-
-        try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
-
-        except (OSError, ValueError):
-            continue
-
-        if isinstance(data, list):
-            return [str(word).strip() for word in data if str(word).strip()]
-
-        if isinstance(data, dict) and isinstance(data.get("words"), list):
-            return [
-                str(word).strip()
-                for word in data["words"]
-                if str(word).strip()
-            ]
-
-    return []
-
-
 def word_list(code_name=None):
-    """Words for a language: Data/Lang first, Data/Words as fallback."""
+    """Raw (logical-order) words for a language pack.
+
+    Words stay unshaped here so they can be sent over the network and
+    shaped exactly once at display time. `Data/Lang/<code>.json` is the
+    only source of truth.
+    """
 
     if code_name is None or code_name == _state["code"]:
-        words_here = _state["words"]
+        return list(_state["words"])
 
-        if words_here:
-            return [shape(word) for word in words_here]
+    data = _read_file(_lang_path(code_name))
 
-        return [shape(word) for word in _word_file_words(_state["code"])]
+    if data is None or not isinstance(data.get("words"), list):
+        return []
 
-    path_here = _lang_path(code_name)
-    data = _read_file(path_here)
-
-    if data is not None and isinstance(data.get("words"), list):
-        found = [str(word).strip() for word in data["words"] if str(word).strip()]
-
-        if found:
-            if code_name == _state["code"]:
-                return [shape(word) for word in found]
-
-            return found
-
-    found = _word_file_words(code_name)
-
-    if code_name == _state["code"]:
-        return [shape(word) for word in found]
-
-    return found
+    return [str(word).strip() for word in data["words"] if str(word).strip()]
 
 
 def word_source(code_name=None):

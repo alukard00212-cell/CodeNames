@@ -175,6 +175,41 @@ FONT_LABEL = dp(16)
 FONT_TITLE = dp(26)
 FONT_HERO = dp(52)
 
+# ---------------------------------------------------------------------
+# FONT SCALE (user preference from the Settings screen)
+# ---------------------------------------------------------------------
+
+FONT_SCALES = (
+    ("Small", 0.9),
+    ("Normal", 1.0),
+    ("Large", 1.15),
+    ("Extra Large", 1.3),
+)
+
+FONT_SCALE = 1.0
+
+
+def set_font_scale(value):
+    """Set the global font multiplier, clamped to the offered range."""
+
+    global FONT_SCALE
+
+    try:
+        scale = float(value)
+
+    except (TypeError, ValueError):
+        scale = 1.0
+
+    FONT_SCALE = max(0.8, min(1.4, scale))
+
+    return FONT_SCALE
+
+
+def fs(size):
+    """Scale a dp font size by the player's preference."""
+
+    return size * FONT_SCALE
+
 
 def safe_markup(value):
     """Return text safe for Kivy markup and shaped for RTL display."""

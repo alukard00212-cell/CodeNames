@@ -5,12 +5,17 @@ Everything is drawn with Kivy canvas instructions (rounded rectangles,
 thin borders, dots) because the project ships no image assets.
 """
 
+import math
+from pathlib import Path
+
 from kivy.animation import Animation
 from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty, NumericProperty, StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.dropdown import DropDown
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -42,11 +47,44 @@ from theme import (
     TEXT,
     TRANSPARENT,
     fade,
+    fs,
     hex_rgba,
     is_compact_size,
     mix,
     scaled,
 )
+
+
+BASE_DIR = Path(__file__).resolve().parent
+ICON_DIR = BASE_DIR / "Data" / "Icons"
+FLAG_DIR = ICON_DIR / "Flags"
+
+
+def flag_code(code):
+    """Map a language code to the flag artwork key."""
+
+    value = str(code or "en").strip().lower()
+
+    if value.startswith("fa") or value in ("persian", "farsi"):
+        return "fa"
+
+    return "en"
+
+
+def flag_png(code):
+    path = FLAG_DIR / f"{flag_code(code)}.png"
+
+    return path if path.exists() else None
+
+
+class ScaledLabel(Label):
+    """Label that applies the player's font-size preference."""
+
+    def __init__(self, **kwargs):
+        if "font_size" in kwargs:
+            kwargs["font_size"] = fs(kwargs["font_size"])
+
+        super().__init__(**kwargs)
 
 
 # ---------------------------------------------------------------------
@@ -263,6 +301,9 @@ class FlatButton(Button):
         kwargs.setdefault("bold", True)
         kwargs.setdefault("halign", "center")
 
+        if "font_size" in kwargs:
+            kwargs["font_size"] = fs(kwargs["font_size"])
+
         super().__init__(**kwargs)
 
         self.variant = variant
@@ -367,6 +408,341 @@ class FlatButton(Button):
 
 
 # ---------------------------------------------------------------------
+# LANGUAGE FLAGS
+# ---------------------------------------------------------------------
+
+class FlagBadge(Widget):
+    """Small canvas-drawn country flag (optional PNG override)."""
+
+    def __init__(self, code="en", **kwargs):
+        kwargs.setdefault("size_hint", (None, None))
+        kwargs.setdefault("size", (dp(28), dp(19)))
+
+        super().__init__(**kwargs)
+
+        self.code = flag_code(code)
+        self._image = None
+        self._base = None
+        self._border = None
+        self._bands = []
+        self._lines = []
+
+        png = flag_png(self.code)
+
+        if png is not None:
+            self._image = Image(
+                source=str(png),
+                allow_stretch=True,
+                keep_ratio=False,
+                size_hint=(1, 1),
+            )
+            self.add_widget(self._image)
+
+        else:
+            with self.canvas.before:
+                self._base_color = Color(
+                    *(hex_rgba("012169") if self.code == "en" else hex_rgba("239F40"))
+                )
+                self._base = Rectangle()
+
+                if self.code == "fa":
+                    self._white = Color(*hex_rgba("FFFFFF"))
+                    self._bands.append(Rectangle())
+                    self._red = Color(*hex_rgba("DA0000"))
+                    self._bands.append(Rectangle())
+
+            with self.canvas.after:
+                if self.code == "en":
+                    self._white = Color(*hex_rgba("FFFFFF"))
+                    self._lines.append(Line(width=dp(4)))
+                    self._lines.append(Line(width=dp(4)))
+                    self._blank = Color(*hex_rgba("FFFFFF"))
+                    self._bands.append(Rectangle())
+                    self._bands.append(Rectangle())
+
+                    self._red = Color(*hex_rgba("C8102E"))
+                    self._lines.append(Line(width=dp(2)))
+                    self._lines.append(Line(width=dp(2)))
+                    self._bands.append(Rectangle())
+                    self._bands.append(Rectangle())
+
+                self._border_color = Color(*BORDER)
+                self._border = Line(width=dp(1))
+
+        self.bind(pos=self._sync_flag, size=self._sync_flag)
+        self._sync_flag()
+
+    def _sync_flag(self, *args):
+        if self.width <= 0 or self.height <= 0:
+            return
+
+        x, y = self.pos
+        width, height = self.size
+        radius = dp(4)
+
+        if self._image is not None:
+            return
+
+        self._base.pos = (x, y)
+        self._base.size = (width, height)
+
+        if self.code == "en":
+            white_diagonals = self._lines[0:2]
+            red_diagonals = self._lines[2:4]
+
+            for line in white_diagonals:
+                line.width = max(dp(3), height * 0.26)
+
+            white_diagonals[0].points = [x, y, x + width, y + height]
+            white_diagonals[1].points = [x, y + height, x + width, y]
+
+            for line in red_diagonals:
+                line.width = max(dp(1.4), height * 0.13)
+
+            red_diagonals[0].points = [x, y, x + width, y + height]
+            red_diagonals[1].points = [x, y + height, x + width, y]
+
+            white_cross_vertical, white_cross_horizontal = self._bands[0:2]
+            red_cross_vertical, red_cross_horizontal = self._bands[2:4]
+
+            vertical_width = width * 0.24
+            horizontal_height = height * 0.28
+
+            white_cross_vertical.pos = (
+                x + (width - vertical_width) / 2,
+                y,
+            )
+            white_cross_vertical.size = (vertical_width, height)
+
+            white_cross_horizontal.pos = (
+                x,
+                y + (height - horizontal_height) / 2,
+            )
+            white_cross_horizontal.size = (width, horizontal_height)
+
+            red_vertical_width = width * 0.14
+            red_horizontal_height = height * 0.16
+
+            red_cross_vertical.pos = (
+                x + (width - red_vertical_width) / 2,
+                y,
+            )
+            red_cross_vertical.size = (red_vertical_width, height)
+
+            red_cross_horizontal.pos = (
+                x,
+                y + (height - red_horizontal_height) / 2,
+            )
+            red_cross_horizontal.size = (width, red_horizontal_height)
+
+        else:
+            third = height / 3.0
+
+            self._base.pos = (x, y + third * 2)
+            self._base.size = (width, third)
+
+            self._bands[0].pos = (x, y + third)
+            self._bands[0].size = (width, third)
+
+            self._bands[1].pos = (x, y)
+            self._bands[1].size = (width, third)
+
+        self._border.rounded_rectangle = (
+            x,
+            y,
+            width,
+            height,
+            radius,
+        )
+
+
+# ---------------------------------------------------------------------
+# ICON BUTTONS
+# ---------------------------------------------------------------------
+
+class GearButton(FlatButton):
+    """Circular settings button with a canvas-drawn gear."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("text", "")
+        kwargs.setdefault("size_hint", (None, None))
+        kwargs.setdefault("size", (dp(40), dp(40)))
+        kwargs.setdefault("variant", "ghost")
+
+        super().__init__(**kwargs)
+
+        with self.canvas.after:
+            self._gear_color = Color(*TEXT)
+            self._ring = Line(width=dp(1.4))
+            self._hub = Line(width=dp(1.4))
+            self._spokes = [Line(width=dp(1.6)) for _ in range(8)]
+
+        self.bind(pos=self._sync_gear, size=self._sync_gear, state=self._sync_gear)
+        self._sync_gear()
+
+    def _sync_gear(self, *args):
+        if self.width <= 0 or self.height <= 0:
+            return
+
+        self.radius = min(self.width, self.height) / 2.0
+
+        cx, cy = self.center
+        radius = min(self.width, self.height) * 0.22
+
+        self._gear_color.rgba = TEXT if not self.disabled else DIM
+        self._ring.circle = (cx, cy, radius)
+        self._hub.circle = (cx, cy, radius * 0.34)
+
+        for index, spoke in enumerate(self._spokes):
+            angle = index * (math.pi / 4.0)
+            inner = radius * 0.92
+            outer = radius * 1.42
+
+            spoke.points = [
+                cx + math.cos(angle) * inner,
+                cy + math.sin(angle) * inner,
+                cx + math.cos(angle) * outer,
+                cy + math.sin(angle) * outer,
+            ]
+
+        self._sync_button()
+
+
+class CircleIconButton(FlatButton):
+    """Round language button: PNG icon, flag, or a text code fallback."""
+
+    def __init__(self, code="en", **kwargs):
+        kwargs.setdefault("size_hint", (None, None))
+        kwargs.setdefault("size", (dp(46), dp(46)))
+        kwargs.setdefault("variant", "ghost")
+        kwargs.setdefault("text", str(code or "en").upper())
+
+        super().__init__(**kwargs)
+
+        self.code = str(code or "en")
+        self._icon = None
+
+        icon_path = ICON_DIR / "language.png"
+
+        if icon_path.exists():
+            self._icon = Image(
+                source=str(icon_path),
+                allow_stretch=True,
+                keep_ratio=True,
+                size_hint=(None, None),
+            )
+            self.text = ""
+
+        else:
+            self._icon = FlagBadge(self.code)
+            self.text = ""
+
+        if self._icon is not None:
+            self.add_widget(self._icon)
+
+        self.bind(pos=self._sync_circle, size=self._sync_circle)
+        self._sync_circle()
+
+    def set_language(self, code):
+        self.code = str(code or "en")
+
+        if self._icon is not None:
+            self.remove_widget(self._icon)
+            self._icon = None
+            self.text = self.code.upper()
+
+    def _sync_circle(self, *args):
+        if self.width <= 0 or self.height <= 0:
+            return
+
+        self.radius = min(self.width, self.height) / 2.0
+
+        if self._icon is not None:
+            size = min(self.width, self.height) * 0.56
+
+            self._icon.size = (
+                size * (1.45 if isinstance(self._icon, FlagBadge) else 1.0),
+                size,
+            )
+            self._icon.pos = (
+                self.center_x - self._icon.width / 2.0,
+                self.center_y - self._icon.height / 2.0,
+            )
+
+        self._sync_button()
+
+
+# ---------------------------------------------------------------------
+# DROPDOWN SELECT
+# ---------------------------------------------------------------------
+
+class DropdownSelect(FlatButton):
+    """Flat button that opens a styled dropdown list of options."""
+
+    def __init__(
+        self,
+        options,
+        value=None,
+        on_select=None,
+        **kwargs
+    ):
+        self.options = list(options)
+        self.on_select = on_select
+
+        kwargs.setdefault("variant", "ghost")
+        kwargs.setdefault("halign", "center")
+
+        super().__init__(**kwargs)
+
+        self._value = value
+        self.dropdown = DropDown(auto_width=True, max_height=dp(230))
+
+        for option_value, option_label in self.options:
+            option = FlatButton(
+                text=option_label,
+                variant="ghost",
+                font_size=dp(13),
+                size_hint=(1, None),
+                height=dp(38),
+            )
+            option.bind(
+                on_release=lambda instance, chosen=option_value: (
+                    self.select(chosen)
+                )
+            )
+            self.dropdown.add_widget(option)
+
+        self.bind(on_release=lambda instance: self.dropdown.open(self))
+        self._refresh_label()
+
+    @property
+    def value(self):
+        return self._value
+
+    def _label_for(self, value):
+        for option_value, option_label in self.options:
+            if option_value == value:
+                return option_label
+
+        return str(value or "")
+
+    def _refresh_label(self):
+        self.text = self._label_for(self._value)
+
+    def select(self, value):
+        self._value = value
+        self._refresh_label()
+        self.dropdown.dismiss()
+
+        if self.on_select is not None:
+            self.on_select(value)
+
+    def set_value(self, value):
+        self._value = value
+        self._refresh_label()
+
+
+# ---------------------------------------------------------------------
 # SCORE CHIP
 # ---------------------------------------------------------------------
 
@@ -403,7 +779,7 @@ class ScoreChip(BoxLayout):
             self._border_color = Color(*BORDER)
             self._border = Line(width=dp(1))
 
-        self.team_label = Label(
+        self.team_label = ScaledLabel(
             text=i18n.t(team.upper()),
             font_size=dp(8) if compact else dp(10),
             bold=True,
@@ -414,7 +790,7 @@ class ScoreChip(BoxLayout):
             width=dp(26) if compact else dp(42),
         )
 
-        self.num_label = Label(
+        self.num_label = ScaledLabel(
             text="0",
             font_size=dp(14) if compact else dp(19),
             bold=True,
@@ -560,7 +936,7 @@ class TurnBar(Panel):
         self.dot.width = dp(8) if compact else dp(10)
         self.dot.height = dp(8) if compact else dp(10)
 
-        self.label = Label(
+        self.label = ScaledLabel(
             text="",
             font_size=dp(12) if compact else dp(15),
             bold=True,
@@ -571,7 +947,7 @@ class TurnBar(Panel):
             width=dp(102) if compact else dp(180),
         )
 
-        self.sub = Label(
+        self.sub = ScaledLabel(
             text="",
             font_size=dp(10) if compact else dp(12),
             color=MUTED,
@@ -587,7 +963,7 @@ class TurnBar(Panel):
             )
         )
 
-        self.extra = Label(
+        self.extra = ScaledLabel(
             text="",
             markup=True,
             font_size=dp(10) if compact else dp(11),
@@ -676,7 +1052,7 @@ class BoardCard(Button):
         kwargs.setdefault("background_disabled_normal", "")
         kwargs.setdefault("background_disabled_down", "")
         kwargs.setdefault("background_color", TRANSPARENT)
-        kwargs.setdefault("text", str(word).upper())
+        kwargs.setdefault("text", i18n.shape(str(word).upper()))
         kwargs.setdefault("font_size", dp(16))
         kwargs.setdefault("bold", True)
         kwargs.setdefault("color", TEXT)
@@ -791,6 +1167,7 @@ class BoardCard(Button):
         height_size = self.height * (0.24 if self.key_style else 0.34)
 
         size = max(dp(7), min(width_size, height_size, dp(22)))
+        size = fs(size)
 
         if abs(size - self.font_size) > 0.4:
             self.font_size = size
@@ -853,8 +1230,9 @@ class KeyCard(BoardCard):
 
     def _refresh_text(self):
         marker = "  ×" if self.revealed else ""
+        word_text = i18n.shape(str(self.word).upper())
         self.text = (
-            f"{str(self.word).upper()}{marker}\n"
+            f"{word_text}{marker}\n"
             f"[size=9]{i18n.t(str(self.role).upper())}[/size]"
         )
         self.markup = True
@@ -883,7 +1261,7 @@ class ScrollLabel(ScrollView):
 
         super().__init__(**kwargs)
 
-        self.label = Label(
+        self.label = ScaledLabel(
             text=text,
             markup=True,
             font_size=font_size,
@@ -926,6 +1304,7 @@ class FlatInput(TextInput):
 
         kwargs.setdefault("multiline", False)
         kwargs.setdefault("font_size", dp(15))
+        kwargs["font_size"] = fs(kwargs["font_size"])
         kwargs.setdefault("background_normal", "")
         kwargs.setdefault("background_active", "")
         kwargs.setdefault("background_color", TRANSPARENT)
@@ -999,7 +1378,7 @@ class FlatInput(TextInput):
 def heading(text, size=dp(26), colour=TEXT):
     """Convenience label factory used by the screens."""
 
-    return Label(
+    return ScaledLabel(
         text=i18n.t(text),
         font_size=size,
         bold=True,
@@ -1012,7 +1391,7 @@ def heading(text, size=dp(26), colour=TEXT):
 
 
 def muted_label(text, size=dp(12), halign="left"):
-    return Label(
+    return ScaledLabel(
         text=i18n.t(text),
         font_size=size,
         color=MUTED,
