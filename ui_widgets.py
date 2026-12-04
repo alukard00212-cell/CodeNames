@@ -56,25 +56,50 @@ from theme import (
 
 
 BASE_DIR = Path(__file__).resolve().parent
-ICON_DIR = BASE_DIR / "Data" / "Icons"
-FLAG_DIR = ICON_DIR / "Flags"
+DATA_DIR = BASE_DIR / "Data"
+ICON_DIR = DATA_DIR / "Icons"
 
 
-def flag_code(code):
-    """Map a language code to the flag artwork key."""
+def icon_code(code):
+    """Normalise a language code for icon filenames."""
 
     value = str(code or "en").strip().lower()
 
     if value.startswith("fa") or value in ("persian", "farsi"):
         return "fa"
 
-    return "en"
+    if value.startswith("en") or value in ("english",):
+        return "en"
+
+    value = "".join(
+        character
+        for character in value
+        if character.isalnum() or character in ("-", "_")
+    )
+
+    return value or "en"
 
 
-def flag_png(code):
-    path = FLAG_DIR / f"{flag_code(code)}.png"
+def flag_code(code):
+    """Map a language code to the canvas flag fallback key."""
 
-    return path if path.exists() else None
+    return "fa" if icon_code(code) == "fa" else "en"
+
+
+def language_icon_path(code):
+    """Return a 96x96 language icon from Data/ (for example Data/en.png)."""
+
+    code = icon_code(code)
+
+    # PNG comes first because Kivy's Android image loader does not read
+    # .ico files. The ICO examples still work on desktop providers.
+    for folder in (DATA_DIR, ICON_DIR):
+        for ext in ("png", "jpg", "jpeg", "webp", "ico"):
+            path = folder / f"{code}.{ext}"
+            if path.exists():
+                return path
+
+    return None
 
 
 class ScaledLabel(Label):
@@ -260,6 +285,15 @@ class Panel(BoxLayout):
         self.bind(pos=self._sync_panel, size=self._sync_panel)
         self._sync_panel()
 
+    def set_colors(self, fill=None, border=None):
+        """Update the panel fill and/or border at runtime."""
+
+        if fill is not None:
+            self._fill_color.rgba = fill
+
+        if border is not None:
+            self._border_color.rgba = border
+
     def _sync_panel(self, *args):
         if self.width <= 0 or self.height <= 0:
             return
@@ -408,15 +442,15 @@ class FlatButton(Button):
 
 
 # ---------------------------------------------------------------------
-# LANGUAGE FLAGS
+# LANGUAGE ICONS
 # ---------------------------------------------------------------------
 
 class FlagBadge(Widget):
-    """Small canvas-drawn country flag (optional PNG override)."""
+    """Small language icon from Data/, with a flag fallback."""
 
     def __init__(self, code="en", **kwargs):
         kwargs.setdefault("size_hint", (None, None))
-        kwargs.setdefault("size", (dp(28), dp(19)))
+        kwargs.setdefault("size", (dp(24), dp(24)))
 
         super().__init__(**kwargs)
 
@@ -427,13 +461,13 @@ class FlagBadge(Widget):
         self._bands = []
         self._lines = []
 
-        png = flag_png(self.code)
+        icon = language_icon_path(code)
 
-        if png is not None:
+        if icon is not None:
             self._image = Image(
-                source=str(png),
+                source=str(icon),
                 allow_stretch=True,
-                keep_ratio=False,
+                keep_ratio=True,
                 size_hint=(1, 1),
             )
             self.add_widget(self._image)
@@ -622,9 +656,19 @@ class CircleIconButton(FlatButton):
         self.code = str(code or "en")
         self._icon = None
 
-        icon_path = ICON_DIR / "language.png"
+        self._load_language_icon()
 
-        if icon_path.exists():
+        self.bind(pos=self._sync_circle, size=self._sync_circle)
+        self._sync_circle()
+
+    def _load_language_icon(self):
+        if self._icon is not None:
+            self.remove_widget(self._icon)
+            self._icon = None
+
+        icon_path = language_icon_path(self.code)
+
+        if icon_path is not None:
             self._icon = Image(
                 source=str(icon_path),
                 allow_stretch=True,
@@ -632,24 +676,16 @@ class CircleIconButton(FlatButton):
                 size_hint=(None, None),
             )
             self.text = ""
-
         else:
             self._icon = FlagBadge(self.code)
             self.text = ""
 
-        if self._icon is not None:
-            self.add_widget(self._icon)
-
-        self.bind(pos=self._sync_circle, size=self._sync_circle)
-        self._sync_circle()
+        self.add_widget(self._icon)
 
     def set_language(self, code):
         self.code = str(code or "en")
-
-        if self._icon is not None:
-            self.remove_widget(self._icon)
-            self._icon = None
-            self.text = self.code.upper()
+        self._load_language_icon()
+        self._sync_circle()
 
     def _sync_circle(self, *args):
         if self.width <= 0 or self.height <= 0:
@@ -658,12 +694,9 @@ class CircleIconButton(FlatButton):
         self.radius = min(self.width, self.height) / 2.0
 
         if self._icon is not None:
-            size = min(self.width, self.height) * 0.56
+            size = min(self.width, self.height) * 0.64
 
-            self._icon.size = (
-                size * (1.45 if isinstance(self._icon, FlagBadge) else 1.0),
-                size,
-            )
+            self._icon.size = (size, size)
             self._icon.pos = (
                 self.center_x - self._icon.width / 2.0,
                 self.center_y - self._icon.height / 2.0,

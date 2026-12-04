@@ -7,8 +7,8 @@ package.name = codenames
 package.domain = com.alukard
 
 source.dir = .
-# Python sources, language packs and bundled fonts.
-source.include_exts = py,json,ttf,txt,png
+# Python sources, language packs, bundled fonts and language icons.
+source.include_exts = py,json,ttf,txt,png,ico,jpg,jpeg,webp
 source.exclude_dirs = .venv, kivy_venv, __pycache__, bin, .buildozer, .git, .github, shots
 
 version = 1.0

@@ -857,8 +857,6 @@ class CodenamesApp(App):
         remaining,
         action_text,
         action_callback,
-        badge_text=None,
-        badge_team=None
     ):
         compact = self._is_compact()
 
@@ -886,27 +884,6 @@ class CodenamesApp(App):
         )
 
         bar.add_widget(brand)
-
-        # The badge is nice on tablets/desktops but steals too much width
-        # on a phone top bar.
-        if badge_text and not compact:
-            badge = Label(
-                text=i18n.t(badge_text),
-                font_size=dp(11),
-                bold=True,
-                color=TEAM_COLORS.get(badge_team, MUTED),
-                halign="left",
-                valign="middle",
-                size_hint=(None, 1),
-                width=dp(62),
-            )
-            badge.bind(
-                width=lambda instance, width: setattr(
-                    instance, "text_size", (width, None)
-                )
-            )
-            bar.add_widget(badge)
-
         bar.add_widget(Widget(size_hint_x=1))
 
         red_chip = self._make_chip("red", remaining)
@@ -926,6 +903,21 @@ class CodenamesApp(App):
         bar.add_widget(action)
 
         return bar, red_chip, blue_chip
+
+    def _tint_turn_board(self, panel, can_play, team):
+        """Tint the word table while this player is allowed to act."""
+
+        if panel is None:
+            return
+
+        if can_play:
+            colour = TEAM_COLORS.get(team, MUTED)
+            panel.set_colors(
+                fill=mix(SURFACE, colour, 0.16),
+                border=fade(colour, 0.45),
+            )
+        else:
+            panel.set_colors(fill=SURFACE, border=BORDER)
 
     def _build_log_panel(self):
         panel = Panel(
@@ -3035,8 +3027,8 @@ class CodenamesApp(App):
 
         flag = FlagBadge(host.get("language") or "en")
         flag.size_hint = (None, None)
-        flag.width = dp(26) if compact else dp(30)
-        flag.height = dp(18) if compact else dp(21)
+        flag.width = dp(24) if compact else dp(28)
+        flag.height = dp(24) if compact else dp(28)
 
         row.add_widget(labels)
         row.add_widget(flag)
@@ -3343,6 +3335,12 @@ class CodenamesApp(App):
             and self.host_role == "operative"
         )
 
+        self._tint_turn_board(
+            getattr(self, "host_board_panel", None),
+            can_play,
+            self.host_team,
+        )
+
         for card in self.cards:
 
             card.disabled = (
@@ -3374,8 +3372,6 @@ class CodenamesApp(App):
                 self.client_remaining,
                 "LEAVE",
                 self.confirm_leave_match,
-                badge_text=str(self.client_team or "").upper(),
-                badge_team=self.client_team,
             )
         )
         root.add_widget(top_bar)
@@ -3386,11 +3382,14 @@ class CodenamesApp(App):
 
         # BOARD
         board_panel = Panel(
+            fill=SURFACE,
+            border=BORDER,
             orientation="vertical",
             padding=[dp(8) if compact else dp(12)] * 4,
             spacing=dp(6) if compact else dp(8),
             size_hint_x=1,
         )
+        self.client_board_panel = board_panel
 
         board = GridLayout(
             cols=5,
@@ -4176,6 +4175,12 @@ class CodenamesApp(App):
             and self.client_role == "operative"
         )
 
+        self._tint_turn_board(
+            getattr(self, "client_board_panel", None),
+            can_play,
+            self.client_team,
+        )
+
         for card in getattr(self, "client_cards", []):
 
             card.disabled = (
@@ -4203,12 +4208,7 @@ class CodenamesApp(App):
                 )
 
             elif not can_play:
-                self.client_info_label.text = i18n.t(
-                    "Waiting for {team} team...",
-                    team=i18n.t(
-                        str(self.client_current_team).upper()
-                    ),
-                )
+                self.client_info_label.text = ""
 
             else:
                 self.client_info_label.text = i18n.t(
@@ -4284,8 +4284,6 @@ class CodenamesApp(App):
                 remaining,
                 "LEAVE" if for_client else "LOBBY",
                 self.confirm_leave_match,
-                badge_text=str(team or "").upper(),
-                badge_team=team,
             )
         )
         root.add_widget(top_bar)
@@ -4470,8 +4468,6 @@ class CodenamesApp(App):
                 self.remaining,
                 "LOBBY",
                 self.confirm_leave_match,
-                badge_text=str(self.host_team or "").upper(),
-                badge_team=self.host_team,
             )
         )
         root.add_widget(top_bar)
@@ -4482,11 +4478,14 @@ class CodenamesApp(App):
 
         # GAME BOARD
         board_panel = Panel(
+            fill=SURFACE,
+            border=BORDER,
             orientation="vertical",
             padding=[dp(8) if compact else dp(12)] * 4,
             spacing=dp(6) if compact else dp(8),
             size_hint_x=1,
         )
+        self.host_board_panel = board_panel
 
         board = GridLayout(
             cols=5,
